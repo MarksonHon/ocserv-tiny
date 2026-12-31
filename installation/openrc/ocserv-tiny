@@ -1,0 +1,32 @@
+#!/sbin/openrc-run
+
+description="ocserv-tiny VPN server"
+extra_started_commands="reload"
+description_reload="Reload the TLS certificate and key"
+
+: "${db:=/var/lib/ocserv-tiny/server.db}"
+
+supervisor=supervise-daemon
+command=/usr/bin/ocserv-tiny
+command_args="serve --db $db"
+output_log=/var/log/ocserv-tiny.log
+error_log=/var/log/ocserv-tiny.log
+respawn_delay=5
+respawn_max=5
+respawn_period=60
+required_files="$db"
+
+depend() {
+	need net
+	after firewall
+}
+
+start_pre() {
+	[ -e /dev/net/tun ] || modprobe tun
+}
+
+reload() {
+	ebegin "Reloading $RC_SVCNAME"
+	supervise-daemon "$RC_SVCNAME" --signal HUP
+	eend $?
+}

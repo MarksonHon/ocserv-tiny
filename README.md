@@ -20,7 +20,7 @@ A small VPN server for Linux, written in Rust, that speaks the protocol of
 |---|---|
 | `openconnect`, OpenConnect protocol | tested automatically |
 | `openconnect` in AnyConnect DTLS mode | tested automatically |
-| Cisco AnyConnect / Secure Client | **not tested** |
+| Cisco AnyConnect / Secure Client | **not tested in CI** |
 
 Clients that only support pre-standard DTLS (`DTLS1_BAD_VER`), compression and
 other legacy behaviour are not supported.
@@ -37,6 +37,12 @@ To cross-compile with Zig as the C compiler, as CI does:
 ```sh
 cargo zigbuild --release --features vendored --target x86_64-unknown-linux-musl
 ```
+
+## Install
+
+Packages for Debian, Red Hat, Arch Linux, Alpine and OpenWrt, with their
+service files, are described in [installation/](installation/README.md). They
+create the account below for you.
 
 ## Set up
 

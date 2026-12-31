@@ -1,0 +1,19 @@
+[Unit]
+Description=ocserv-tiny VPN server
+After=network-online.target
+Wants=network-online.target
+ConditionPathExists=/var/lib/ocserv-tiny/server.db
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/ocserv-tiny serve --db /var/lib/ocserv-tiny/server.db
+ExecReload=/bin/kill -HUP $MAINPID
+Restart=on-failure
+RestartSec=5
+LimitNOFILE=65536
+ProtectSystem=full
+ProtectHome=read-only
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,46 @@
+# Debian, RPM and Arch Linux packages. Run through ../package.sh.
+name: ocserv-tiny
+arch: ${NFPM_ARCH}
+platform: linux
+version: ${VERSION}
+section: net
+maintainer: MarksonHon <MarksonHon@users.noreply.github.com>
+description: A small OpenConnect and AnyConnect compatible VPN server
+license: GPL-3.0-or-later
+
+contents:
+  - src: ./dist/stage/ocserv-tiny
+    dst: /usr/bin/ocserv-tiny
+    file_info: { mode: 0755 }
+  - src: ./installation/systemd/ocserv-tiny.service
+    dst: /usr/lib/systemd/system/ocserv-tiny.service
+    file_info: { mode: 0644 }
+  - src: ./LICENSE
+    dst: /usr/share/licenses/ocserv-tiny/LICENSE
+    file_info: { mode: 0644 }
+  - dst: /var/lib/ocserv-tiny
+    type: dir
+    file_info: { mode: 0700 }
+
+scripts:
+  postinstall: ./installation/systemd/postinstall.sh
+  preremove: ./installation/systemd/preremove.sh
+  postremove: ./installation/systemd/postremove.sh
+
+archlinux:
+  scripts:
+    postupgrade: ./installation/systemd/postinstall.sh
+
+overrides:
+  deb:
+    depends:
+      - libc6 (>= 2.28)
+      - passwd
+  rpm:
+    depends:
+      - glibc >= 2.28
+      - shadow-utils
+  archlinux:
+    depends:
+      - glibc
+      - shadow

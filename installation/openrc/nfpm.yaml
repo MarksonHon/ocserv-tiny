@@ -1,0 +1,30 @@
+# Alpine package. Run through ../package.sh.
+name: ocserv-tiny
+arch: ${NFPM_ARCH}
+platform: linux
+version: ${VERSION}
+maintainer: MarksonHon <MarksonHon@users.noreply.github.com>
+description: A small OpenConnect and AnyConnect compatible VPN server
+license: GPL-3.0-or-later
+
+contents:
+  - src: ./dist/stage/ocserv-tiny
+    dst: /usr/bin/ocserv-tiny
+    file_info: { mode: 0755 }
+  - src: ./installation/openrc/ocserv-tiny
+    dst: /etc/init.d/ocserv-tiny
+    file_info: { mode: 0755 }
+  - src: ./LICENSE
+    dst: /usr/share/licenses/ocserv-tiny/LICENSE
+    file_info: { mode: 0644 }
+  - dst: /var/lib/ocserv-tiny
+    type: dir
+    file_info: { mode: 0700 }
+
+scripts:
+  postinstall: ./installation/openrc/postinstall.sh
+  preremove: ./installation/openrc/preremove.sh
+
+apk:
+  scripts:
+    postupgrade: ./installation/openrc/postinstall.sh

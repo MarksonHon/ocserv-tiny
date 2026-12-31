@@ -1,0 +1,33 @@
+# OpenWrt package (25.12 or later, which uses apk). Run through ../package.sh.
+name: ocserv-tiny
+# An OpenWrt package architecture such as aarch64_cortex-a53.
+arch: ${NFPM_ARCH}
+platform: linux
+version: ${VERSION}
+maintainer: MarksonHon <MarksonHon@users.noreply.github.com>
+description: A small OpenConnect and AnyConnect compatible VPN server
+license: GPL-3.0-or-later
+depends:
+  - kmod-tun
+
+contents:
+  - src: ./dist/stage/ocserv-tiny
+    dst: /usr/bin/ocserv-tiny
+    file_info: { mode: 0755 }
+  - src: ./installation/openwrt/ocserv-tiny.init
+    dst: /etc/init.d/ocserv-tiny
+    file_info: { mode: 0755 }
+  - src: ./installation/openwrt/keep
+    dst: /lib/upgrade/keep.d/ocserv-tiny
+    file_info: { mode: 0644 }
+  - dst: /etc/ocserv-tiny
+    type: dir
+    file_info: { mode: 0700 }
+
+scripts:
+  postinstall: ./installation/openwrt/postinstall.sh
+  preremove: ./installation/openwrt/preremove.sh
+
+apk:
+  scripts:
+    postupgrade: ./installation/openwrt/postinstall.sh
