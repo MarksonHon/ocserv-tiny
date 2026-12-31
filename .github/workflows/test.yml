@@ -1,0 +1,55 @@
+name: Test
+
+on:
+  push:
+    branches:
+      - main
+      - master
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  TARGET: x86_64-unknown-linux-musl
+
+jobs:
+  test:
+    name: Lint, unit and protocol tests
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@v1
+        with:
+          toolchain: stable
+          components: rustfmt, clippy
+          targets: ${{ env.TARGET }}
+      - name: Install Zig
+        uses: ./.github/actions/install-zig
+      - name: Install cargo-zigbuild
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-zigbuild@0.24.1
+      - name: Install test dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends \
+            openconnect nftables iproute2 iputils-ping openssl socat
+          openconnect --version
+      - name: Check formatting
+        run: cargo fmt --check
+      - name: Clippy
+        run: cargo-zigbuild clippy --locked --target "$TARGET" --features vendored --all-targets -- -D warnings
+      - name: Unit tests
+        run: cargo-zigbuild test --locked --target "$TARGET" --features vendored
+      - name: Build the static release binary
+        run: cargo-zigbuild zigbuild --locked --release --target "$TARGET" --features vendored --bins --examples
+      - name: OpenConnect and AnyConnect protocol tests
+        run: sudo env BIN_DIR="$PWD/target/$TARGET/release" tests/e2e.sh
+
+  build:
+    name: Build
+    needs: test
+    uses: ./.github/workflows/build.yml

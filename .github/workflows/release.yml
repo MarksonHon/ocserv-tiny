@@ -1,0 +1,68 @@
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing tag to release
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  source:
+    name: Package offline source
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: refs/tags/${{ inputs.tag }}
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@v1
+        with:
+          toolchain: stable
+      - name: Vendor dependencies
+        run: |
+          mkdir -p .cargo
+          cargo vendor --locked > .cargo/config.toml
+          git archive --format=tar -o ocserv-tiny-offline-source.tar HEAD
+          tar -rf ocserv-tiny-offline-source.tar vendor .cargo
+          gzip ocserv-tiny-offline-source.tar
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ocserv-tiny-offline-source
+          path: ocserv-tiny-offline-source.tar.gz
+          if-no-files-found: error
+
+  build:
+    name: Build
+    uses: ./.github/workflows/build.yml
+    with:
+      ref: refs/tags/${{ inputs.tag }}
+
+  publish:
+    name: Attach to release
+    needs: [source, build]
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: ocserv-tiny-*
+          path: artifacts
+          merge-multiple: true
+      - name: Upload to release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ inputs.tag }}
+        run: |
+          cd artifacts
+          sha256sum ./*.tar.gz > SHA256SUMS
+          if ! gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            gh release create "$RELEASE_TAG" --verify-tag --title "$RELEASE_TAG" --generate-notes
+          fi
+          gh release upload "$RELEASE_TAG" ./*.tar.gz SHA256SUMS --clobber

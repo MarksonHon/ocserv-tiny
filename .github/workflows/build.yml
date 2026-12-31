@@ -1,0 +1,59 @@
+name: Build (reusable)
+
+on:
+  workflow_call:
+    inputs:
+      ref:
+        description: Commit or tag to build (empty = the triggering commit)
+        type: string
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  linux:
+    name: Linux (${{ matrix.target }})
+    runs-on: ubuntu-26.04
+    strategy:
+      fail-fast: false
+      matrix:
+        target:
+          - x86_64-unknown-linux-gnu
+          - x86_64-unknown-linux-musl
+          - aarch64-unknown-linux-gnu
+          - aarch64-unknown-linux-musl
+          - armv7-unknown-linux-gnueabihf
+          - armv7-unknown-linux-musleabihf
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@v1
+        with:
+          toolchain: stable
+          targets: ${{ matrix.target }}
+      - name: Install Zig
+        uses: ./.github/actions/install-zig
+      - name: Install cargo-zigbuild
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-zigbuild@0.24.1
+      - name: Build with zigbuild
+        run: cargo-zigbuild zigbuild --locked --release --target ${{ matrix.target }} --features vendored
+      - name: Prepare package
+        run: |
+          mkdir "ocserv-tiny-${{ matrix.target }}"
+          cp "target/${{ matrix.target }}/release/ocserv-tiny" README.md LICENSE "ocserv-tiny-${{ matrix.target }}/"
+          tar -czf "ocserv-tiny-${{ matrix.target }}.tar.gz" "ocserv-tiny-${{ matrix.target }}"
+      - name: Upload artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: ocserv-tiny-${{ matrix.target }}
+          path: ocserv-tiny-${{ matrix.target }}.tar.gz
+          if-no-files-found: error
