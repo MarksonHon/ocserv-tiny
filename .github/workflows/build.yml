@@ -45,15 +45,18 @@ jobs:
         with:
           tool: cargo-zigbuild@0.24.1
       - name: Build with zigbuild
-        run: cargo-zigbuild zigbuild --locked --release --target ${{ matrix.target }} --features vendored
-      - name: Prepare package
         run: |
-          mkdir "ocserv-tiny-${{ matrix.target }}"
-          cp "target/${{ matrix.target }}/release/ocserv-tiny" README.md LICENSE "ocserv-tiny-${{ matrix.target }}/"
-          tar -czf "ocserv-tiny-${{ matrix.target }}.tar.gz" "ocserv-tiny-${{ matrix.target }}"
+          target=${{ matrix.target }}
+          # Keep GNU builds usable on Debian 10 and RHEL 8.
+          [[ $target == *-gnu* ]] && target=$target.2.28
+          cargo-zigbuild zigbuild --locked --release --target "$target" --features vendored
+      - name: Install nfpm
+        uses: ./.github/actions/install-nfpm
+      - name: Package
+        run: installation/package.sh ${{ matrix.target }}
       - name: Upload artifact
         uses: actions/upload-artifact@v7
         with:
           name: ocserv-tiny-${{ matrix.target }}
-          path: ocserv-tiny-${{ matrix.target }}.tar.gz
+          path: dist/*
           if-no-files-found: error

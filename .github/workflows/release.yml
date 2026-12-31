@@ -51,7 +51,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v8
         with:
-          pattern: ocserv-tiny-*
+          pattern: '*ocserv-tiny*'
           path: artifacts
           merge-multiple: true
       - name: Upload to release
@@ -61,8 +61,8 @@ jobs:
           RELEASE_TAG: ${{ inputs.tag }}
         run: |
           cd artifacts
-          sha256sum ./*.tar.gz > SHA256SUMS
+          sha256sum ./* > ../SHA256SUMS
           if ! gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
             gh release create "$RELEASE_TAG" --verify-tag --title "$RELEASE_TAG" --generate-notes
           fi
-          gh release upload "$RELEASE_TAG" ./*.tar.gz SHA256SUMS --clobber
+          gh release upload "$RELEASE_TAG" ./* ../SHA256SUMS --clobber

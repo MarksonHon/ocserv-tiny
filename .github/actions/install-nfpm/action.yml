@@ -1,0 +1,36 @@
+name: Install nfpm
+description: Install a pinned nfpm release and put it on PATH
+
+runs:
+  using: composite
+  steps:
+    - name: Install nfpm
+      shell: bash
+      env:
+        NFPM_VERSION: 2.49.2
+        NFPM_X86_64_SHA256: 494554fc9105c0bcea5c5e8e6cb9b4ac155ff5b22f27501c9e9e8d8803ca1c15
+        NFPM_AARCH64_SHA256: c8fbda66464c76d0dff238ac6edbca5d818c14b333a10611f7dd9a492b7cefde
+      run: |
+        host_arch="${RUNNER_ARCH:-$(uname -m)}"
+        case "${host_arch}" in
+          X64|x86_64|amd64)
+            nfpm_arch="x86_64"
+            nfpm_sha256="${NFPM_X86_64_SHA256}"
+            ;;
+          ARM64|aarch64|arm64)
+            nfpm_arch="arm64"
+            nfpm_sha256="${NFPM_AARCH64_SHA256}"
+            ;;
+          *)
+            echo "Unsupported host architecture: ${host_arch}" >&2
+            exit 1
+            ;;
+        esac
+
+        archive="nfpm_${NFPM_VERSION}_Linux_${nfpm_arch}.tar.gz"
+        wget -q "https://github.com/goreleaser/nfpm/releases/download/v${NFPM_VERSION}/${archive}"
+        echo "${nfpm_sha256}  ${archive}" | sha256sum --check -
+        mkdir -p "${HOME}/.local/bin"
+        tar -xzf "${archive}" -C "${HOME}/.local/bin" nfpm
+        rm -f "${archive}"
+        echo "${HOME}/.local/bin" >> "${GITHUB_PATH}"
