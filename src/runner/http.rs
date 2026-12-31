@@ -21,6 +21,10 @@ impl Request {
             .map(|(_, v)| v.as_str())
     }
 
+    pub fn headers(&self) -> impl Iterator<Item = (&str, &str)> {
+        self.headers.iter().map(|(n, v)| (n.as_str(), v.as_str()))
+    }
+
     pub fn cookie(&self, name: &str) -> Option<&str> {
         self.headers
             .iter()

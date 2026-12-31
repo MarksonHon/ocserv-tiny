@@ -9,7 +9,7 @@ use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::net::TcpStream;
 use tokio::sync::mpsc;
 use tokio_rustls::server::TlsStream;
-use tracing::info;
+use tracing::{debug, info};
 
 use super::hub::{DtlsKeys, Link, QUEUE, Stop};
 use super::{Shared, cstp, http};
@@ -214,7 +214,17 @@ async fn read_frames<R: AsyncRead + Unpin>(
                 }
                 cstp::DPD_RESPONSE | cstp::KEEPALIVE => {}
                 // 0xb0 means the user logged out; otherwise the client may resume.
-                cstp::DISCONNECT | cstp::TERMINATE => return Ok(payload.first() == Some(&0xb0)),
+                cstp::DISCONNECT | cstp::TERMINATE => {
+                    let text = payload.get(1..).unwrap_or_default();
+                    info!(
+                        session = link.session,
+                        kind,
+                        code = ?payload.first(),
+                        message = ?String::from_utf8_lossy(&text[..text.len().min(256)]),
+                        "client closed the tunnel"
+                    );
+                    return Ok(payload.first() == Some(&0xb0));
+                }
                 other => ensure!(false, "unsupported CSTP packet type {other}"),
             }
             buffer.drain(..total);
@@ -324,6 +334,8 @@ pub async fn run(
         ("X-CSTP-Idle-Timeout", "none".into()),
         ("X-CSTP-Session-Timeout", "none".into()),
         ("X-CSTP-Disconnected-Timeout", "none".into()),
+        // Cisco's mobile clients hang up unless the gateway claims to be licensed.
+        ("X-CSTP-License", "accept".into()),
     ]);
     if let Some(time) = &rekey_time {
         headers.push(("X-CSTP-Rekey-Time", time.clone()));
@@ -359,6 +371,20 @@ pub async fn run(
         response.push_str(&format!("{name}: {value}\r\n"));
     }
     response.push_str("\r\n");
+    for (name, value) in request.headers() {
+        debug!(
+            session = link.session,
+            "request {name}: {}",
+            redact(name, value)
+        );
+    }
+    for (name, value) in &headers {
+        debug!(
+            session = link.session,
+            "response {name}: {}",
+            redact(name, value)
+        );
+    }
 
     // A limited buffer could accept part of a frame and split it over two records.
     // `write_frames` bounds what is buffered by flushing regularly.
@@ -404,6 +430,20 @@ pub async fn run(
             logout,
         })?;
     }
-    info!(session = link.session, %peer, "tunnel ended");
+    match &outcome {
+        Ok(_) => info!(session = link.session, %peer, "tunnel ended"),
+        Err(error) => info!(session = link.session, %peer, "tunnel ended: {error:#}"),
+    }
     outcome.map(|_| ())
+}
+
+/// Keeps credentials and key material out of the log.
+fn redact<'a>(name: &str, value: &'a str) -> &'a str {
+    let secret = ["cookie", "secret", "session-id", "app-id"];
+    let name = name.to_ascii_lowercase();
+    if secret.iter().any(|s| name.contains(s)) {
+        "<redacted>"
+    } else {
+        value
+    }
 }

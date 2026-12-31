@@ -20,7 +20,7 @@ A small VPN server for Linux, written in Rust, that speaks the protocol of
 |---|---|
 | `openconnect`, OpenConnect protocol | tested automatically |
 | `openconnect` in AnyConnect DTLS mode | tested automatically |
-| Cisco AnyConnect / Secure Client | **not tested in CI** |
+| Cisco AnyConnect / Secure Client | **not tested in CI**; AnyConnect 5.1.16 for iOS was tested by hand |
 
 Clients that only support pre-standard DTLS (`DTLS1_BAD_VER`), compression and
 other legacy behaviour are not supported.
