@@ -1,0 +1,39 @@
+[package]
+name = "ocserv-tiny"
+version = "0.1.0"
+edition = "2024"
+description = "A small OpenConnect / AnyConnect compatible VPN server"
+license = "GPL-3.0-or-later"
+
+[features]
+vendored = ["openssl/vendored"]
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true
+
+[dependencies]
+anyhow = "1.0.105"
+argon2 = "0.6.0"
+clap = { version = "4.6.10", features = ["derive"] }
+foreign-types = "0.3"
+getrandom = "0.4.4"
+httparse = "1.10.1"
+ipnet = "2.12.3"
+libc = "0.2.192"
+nix = { version = "0.32.0", features = ["socket", "uio", "user", "process", "fs", "poll", "signal", "net"] }
+openssl = "0.10.83"
+openssl-sys = "0.9.119"
+postcard = { version = "1.2.0", default-features = false, features = ["use-std"] }
+quick-xml = "0.43.0"
+ratatui = "0.30.2"
+rusqlite = { version = "0.44.0", features = ["bundled"] }
+rustls = { version = "0.23.49", default-features = false, features = ["ring", "std", "tls12"] }
+serde = { version = "1.0.230", features = ["derive"] }
+tokio = { version = "1.55.1", features = ["rt-multi-thread", "macros", "net", "time", "sync", "io-util", "signal"] }
+tokio-rustls = { version = "0.26.6", default-features = false, features = ["ring", "tls12"] }
+tracing = "0.1.45"
+tracing-subscriber = "0.3.24"
+tun-rs = "2.8.21"
+zeroize = "1.9.2"
