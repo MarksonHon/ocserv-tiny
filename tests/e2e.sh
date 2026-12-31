@@ -340,6 +340,14 @@ test_certificate_reload() {
     disconnect c1
 }
 
+test_unusable_account() {
+    "$CTL" "$DB" set run_as_user no-such-user
+    wait_for 10 grep -q "run_as_user not applied" "$WORK/server.log" || fail "no warning"
+    connect c1 alice
+    disconnect c1
+    "$CTL" "$DB" set run_as_user nobody
+}
+
 setup_network
 setup_database
 cp "$WORK/ec.pem" "$WORK/ca.pem"
@@ -347,7 +355,8 @@ start_server
 
 for test in test_openconnect_protocol test_anyconnect_protocol test_tls_only \
     test_wrong_password test_group_settings test_privilege_separation \
-    test_kick_and_disable test_client_isolation test_bulk_transfer test_certificate_reload; do
+    test_kick_and_disable test_client_isolation test_bulk_transfer test_certificate_reload \
+    test_unusable_account; do
     echo "== $test"
     $test
 done

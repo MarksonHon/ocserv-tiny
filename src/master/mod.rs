@@ -137,6 +137,18 @@ fn random_hex() -> Result<String> {
     Ok(bytes.iter().map(|b| format!("{b:02x}")).collect())
 }
 
+fn runner_account(name: &str) -> Result<nix::unistd::User> {
+    let account = nix::unistd::User::from_name(name)?.with_context(|| {
+        format!(
+            "user {name} does not exist; create it with `useradd --system --shell /usr/sbin/nologin {name}`"
+        )
+    })?;
+    if account.uid.is_root() {
+        bail!("run_as_user must not be a root account");
+    }
+    Ok(account)
+}
+
 fn runner_config(settings: &Settings, identity: &Identity) -> Box<RunnerConfig> {
     Box::new(RunnerConfig {
         certificates: identity.certificates.clone(),
@@ -236,15 +248,7 @@ impl Master {
 
     fn start_runner(&mut self) -> Result<()> {
         let resources = self.resources.as_ref().context("no network resources")?;
-        let account = nix::unistd::User::from_name(&self.settings.run_as_user)?.with_context(|| {
-            format!(
-                "user {0} does not exist; create it with `useradd --system --shell /usr/sbin/nologin {0}`",
-                self.settings.run_as_user
-            )
-        })?;
-        if account.uid.is_root() {
-            bail!("run_as_user must not be a root account");
-        }
+        let account = runner_account(&self.settings.run_as_user)?;
         let (control, control_child) = sys::seqpacket_pair()?;
         let (sign, sign_child) = sys::seqpacket_pair()?;
         let mut command = Command::new("/proc/self/exe");
@@ -543,7 +547,12 @@ impl Master {
 
     /// Applies database changes. `tls` forces the certificate and key to be re-read.
     fn reload(&mut self, tls: bool) -> Result<()> {
-        let settings = self.db.settings()?;
+        let mut settings = self.db.settings()?;
+        // An unusable account must neither cost us the runner nor hold back other changes.
+        if let Err(error) = runner_account(&settings.run_as_user) {
+            warn!("run_as_user not applied: {error:#}");
+            settings.run_as_user.clone_from(&self.settings.run_as_user);
+        }
         let paths_changed = settings.certificate_path != self.settings.certificate_path
             || settings.private_key_path != self.settings.private_key_path;
         if tls || paths_changed {
