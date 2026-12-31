@@ -15,7 +15,7 @@ use ratatui::text::Line;
 use ratatui::widgets::{Block, List, ListState, Paragraph, Tabs, Wrap};
 
 use crate::admin::{self, Reply, Request, SessionInfo};
-use crate::db::{Db, NetKind, SETTING_KEYS, User, parse_yes_no, yes_no};
+use crate::db::{Db, NetKind, SETTING_KEYS, User, UserImport, parse_yes_no, yes_no};
 use crate::password;
 use form::{Field, Form, Outcome};
 
@@ -34,6 +34,8 @@ enum Action {
     User(Option<i64>),
     Group(Option<i64>),
     NetEntry,
+    Import,
+    Export,
 }
 
 #[derive(Clone, Copy)]
@@ -54,6 +56,7 @@ enum Popup {
     None,
     Form(Box<Form>, Action),
     Confirm(String, Deletion),
+    ConfirmImport(PathBuf, UserImport),
 }
 
 struct App {
@@ -202,7 +205,7 @@ impl App {
 
     fn help(&self) -> &'static str {
         match self.tab {
-            SERVER => "Enter edit",
+            SERVER => "Enter edit  i import JSON  x export JSON",
             USERS => "a add  e edit  d delete",
             GROUPS => "a add  e rename  d delete",
             NETWORK => "a add  d delete  (a group's entries replace global ones of the same kind)",
@@ -346,6 +349,8 @@ impl App {
                     value(2),
                 )?;
             }
+            Action::Import => bail!("import requires confirmation"),
+            Action::Export => self.db.export_json(Path::new(value(0)))?,
         }
         Ok(())
     }
@@ -383,6 +388,14 @@ impl App {
             Popup::Form(mut form, action) => match form.handle(key) {
                 Outcome::Cancel => {}
                 Outcome::Continue => self.popup = Popup::Form(form, action),
+                Outcome::Submit if matches!(action, Action::Import) => {
+                    let mode = match form.fields[1].value.as_str() {
+                        "replace" => UserImport::Replace,
+                        "overwrite" => UserImport::Overwrite,
+                        _ => UserImport::Skip,
+                    };
+                    self.popup = Popup::ConfirmImport(PathBuf::from(&form.fields[0].value), mode);
+                }
                 Outcome::Submit => match self.submit(&form, &action) {
                     Ok(()) => {
                         self.status = "saved".into();
@@ -403,6 +416,15 @@ impl App {
                     self.refresh();
                 }
             }
+            Popup::ConfirmImport(path, mode) => {
+                if key.code == KeyCode::Char('y') {
+                    self.status = match self.db.import_json(&path, mode) {
+                        Ok(()) => "imported".into(),
+                        Err(error) => format!("{error:#}"),
+                    };
+                    self.refresh();
+                }
+            }
             Popup::None => return self.handle_list(key),
         }
         true
@@ -412,6 +434,33 @@ impl App {
         self.status.clear();
         let result = match key.code {
             KeyCode::Char('q') => return false,
+            KeyCode::Char('i') if self.tab == SERVER => {
+                self.popup = Popup::Form(
+                    Box::new(Form::new(
+                        "Import JSON",
+                        vec![
+                            Field::text("file", ""),
+                            Field::choice(
+                                "users",
+                                vec!["skip".into(), "overwrite".into(), "replace".into()],
+                                "skip",
+                            ),
+                        ],
+                    )),
+                    Action::Import,
+                );
+                Ok(())
+            }
+            KeyCode::Char('x') if self.tab == SERVER => {
+                self.popup = Popup::Form(
+                    Box::new(Form::new(
+                        "Export JSON (contains password hashes)",
+                        vec![Field::text("new file", "")],
+                    )),
+                    Action::Export,
+                );
+                Ok(())
+            }
             KeyCode::Char('c') if key.modifiers.contains(KeyModifiers::CONTROL) => return false,
             KeyCode::Tab | KeyCode::Right => {
                 self.switch((self.tab + 1) % TABS.len());
@@ -514,6 +563,14 @@ impl App {
             Popup::Confirm(question, _) => {
                 Form::draw_question(frame, question);
             }
+            Popup::ConfirmImport(_, mode) => {
+                Form::draw_question(
+                    frame,
+                    &format!(
+                        "Import configuration and {mode:?} users? Existing configuration will change. (y/n)"
+                    ),
+                );
+            }
         }
     }
 }
@@ -545,4 +602,43 @@ pub fn run(path: &Path) -> Result<()> {
     };
     ratatui::restore();
     result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn key(app: &mut App, code: KeyCode) {
+        assert!(app.handle(KeyEvent::new(code, KeyModifiers::NONE)));
+    }
+
+    #[test]
+    fn json_forms_export_and_confirm_import() {
+        let mut random = [0; 8];
+        getrandom::fill(&mut random).unwrap();
+        let dir = std::env::temp_dir().join(format!("ocst-tui-{}", u64::from_ne_bytes(random)));
+        std::fs::create_dir(&dir).unwrap();
+        let mut app = App::new(&dir.join("server.db")).unwrap();
+        let backup = dir.join("backup.json");
+        key(&mut app, KeyCode::Char('x'));
+        for c in backup.to_str().unwrap().chars() {
+            key(&mut app, KeyCode::Char(c));
+        }
+        key(&mut app, KeyCode::Enter);
+        assert!(backup.exists());
+
+        let mut settings = app.db.settings().unwrap();
+        settings.tcp_port = 4443;
+        app.db.save_settings(&settings).unwrap();
+        key(&mut app, KeyCode::Char('i'));
+        for c in backup.to_str().unwrap().chars() {
+            key(&mut app, KeyCode::Char(c));
+        }
+        key(&mut app, KeyCode::Enter);
+        assert_eq!(app.db.settings().unwrap().tcp_port, 4443);
+        key(&mut app, KeyCode::Char('y'));
+        assert_eq!(app.db.settings().unwrap().tcp_port, 443);
+        drop(app);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
 }

@@ -110,6 +110,51 @@ A user belongs to at most one group. Network entries are global or belong to a
 group; a group's entries of one kind (`route-include`, `route-exclude`, `dns`,
 `split-dns`) replace the global entries of that kind.
 
+### DNS
+
+The server does not run, proxy or intercept DNS. Add `dns` entries in the
+**Network** tab to send DNS server addresses to clients, and optionally set
+`default_domain` in **Server** as a search domain. IPv6 DNS addresses are sent
+only when the client receives an IPv6 VPN address. Make sure the configured
+servers are reachable from the VPN and permit both UDP and TCP port 53.
+
+Add `split-dns` entries to request DNS routing for specific domains. Client
+support and actual resolver behaviour vary. If DNS is configured and neither
+`route-include` nor `split-dns` is configured, the server asks the client to
+tunnel all DNS queries. Otherwise it does not make that request. Without DNS
+entries, no DNS server address is pushed; the client decides what to use.
+
+### JSON import and export
+
+Export creates a new JSON file with mode `0600`; it will not overwrite an
+existing file. The file contains server settings, groups, network entries and
+users, including **password hashes**. It contains certificate and private key
+paths, but not the certificate or private key files. Protect backups like
+credentials. The SQLite database remains the server's configuration store.
+
+```sh
+ocserv-tiny export --db /etc/ocserv-tiny/server.db --output backup.json
+ocserv-tiny import --db /etc/ocserv-tiny/server.db --input backup.json --users skip
+```
+
+In the TUI's **Server** tab, `x` exports and `i` imports; importing requires
+confirmation. Export requires an existing database; import creates one if
+needed. JSON format version 1 stores all settings, group names, users and
+network entries. Import validates
+the entire file and applies it in one database transaction. Settings are
+replaced, groups are merged by name, and global network entries and entries
+for every imported group are replaced. Other groups and their entries remain.
+Choose how to handle users:
+
+- `replace`: replace all users, deleting users absent from the backup.
+- `overwrite`: replace users with matching names and retain other users.
+- `skip`: keep users with matching names and import only new users.
+
+Static addresses must be unique and fit the imported IPv4 pool, including
+those retained by the chosen strategy. A conflict rejects the entire import.
+Importing changes to a running server can disconnect users or restart its
+network process, as described below.
+
 ### Applying changes
 
 The server notices database changes by itself.

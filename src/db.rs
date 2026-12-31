@@ -9,6 +9,9 @@ use anyhow::{Context, Result, anyhow, bail, ensure};
 use ipnet::{IpNet, Ipv4Net, Ipv6Net};
 use rusqlite::{Connection, OptionalExtension, params};
 
+mod transfer;
+pub use transfer::UserImport;
+
 const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS setting (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS user_group (id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE);

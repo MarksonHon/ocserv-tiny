@@ -22,6 +22,22 @@ enum Command {
         #[arg(long)]
         db: PathBuf,
     },
+    /// Export configuration and password hashes to a new JSON file
+    Export {
+        #[arg(long)]
+        db: PathBuf,
+        #[arg(long)]
+        output: PathBuf,
+    },
+    /// Import JSON configuration, choosing how to handle existing users
+    Import {
+        #[arg(long)]
+        db: PathBuf,
+        #[arg(long)]
+        input: PathBuf,
+        #[arg(long, value_enum)]
+        users: ocserv_tiny::db::UserImport,
+    },
     /// Internal: unprivileged network process started by `serve`
     #[command(hide = true)]
     Runner {
@@ -52,6 +68,13 @@ fn main() -> anyhow::Result<()> {
             ocserv_tiny::master::run(&db)
         }
         Command::Tui { db } => ocserv_tiny::tui::run(&db),
+        Command::Export { db, output } => {
+            std::fs::metadata(&db)?;
+            ocserv_tiny::db::Db::open(&db)?.export_json(&output)
+        }
+        Command::Import { db, input, users } => {
+            ocserv_tiny::db::Db::open(&db)?.import_json(&input, users)
+        }
         Command::Runner { uid, gid } => {
             init_logging();
             ocserv_tiny::runner::run(uid, gid)
